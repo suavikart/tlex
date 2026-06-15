@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.15)
+project(tlex)
+set(CMAKE_CXX_STANDARD 17)
+add_library(tlex src/lexer.cpp src/tparser.cpp)
+target_include_directories(tlex PUBLIC include)
+add_executable(examples examples/examples.cpp)
+target_link_libraries(examples tlex)

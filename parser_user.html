@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>TLexem / TParser — Руководство пользователя</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Segoe UI",system-ui,sans-serif;font-size:14px;color:#1a1a1a;background:#fff;display:flex}
+nav{width:220px;min-height:100vh;background:#f7f8fa;border-right:1px solid #e0e3e8;position:sticky;top:0;height:100vh;overflow-y:auto;flex-shrink:0;padding:16px 0}
+nav h2{font-size:11px;font-weight:600;color:#6b7280;text-transform:uppercase;letter-spacing:.06em;padding:0 16px 8px}
+nav a{display:block;padding:4px 16px;color:#374151;text-decoration:none;font-size:13px;border-left:2px solid transparent}
+nav a:hover{color:#2563eb;background:#eef2ff}
+nav a.h2{padding-left:24px;font-size:12px;color:#6b7280}
+nav hr{border:none;border-top:1px solid #e5e7eb;margin:8px 0}
+main{flex:1;padding:32px 48px;max-width:900px}
+h1{font-size:22px;font-weight:600;color:#111;margin-bottom:8px}
+h2{font-size:16px;font-weight:600;color:#1e3a5f;margin:36px 0 10px;padding-bottom:4px;border-bottom:2px solid #2563eb}
+h3{font-size:14px;font-weight:600;color:#374151;margin:20px 0 6px}
+p{line-height:1.65;margin-bottom:10px;color:#374151}
+pre{background:#f4f6f9;border:1px solid #dde1e9;border-radius:6px;padding:14px 16px;font-size:12.5px;line-height:1.6;overflow-x:auto;margin:10px 0 16px;font-family:"Cascadia Code","Fira Code",Consolas,monospace}
+code{background:#f0f2f6;border-radius:3px;padding:1px 5px;font-size:12.5px;font-family:"Cascadia Code","Fira Code",Consolas,monospace;color:#c62a2a}
+.kw{color:#0550ae;font-weight:600}
+.cm{color:#6e7781}
+.st{color:#0a7b3e}
+.ty{color:#8250df}
+table{width:100%;border-collapse:collapse;margin:10px 0 16px;font-size:13px}
+th{background:#f0f4fa;text-align:left;padding:6px 10px;border:1px solid #d1d9e6;color:#1e3a5f;font-weight:600}
+td{padding:5px 10px;border:1px solid #e0e5ef;vertical-align:top}
+tr:nth-child(even) td{background:#f9fafc}
+.note{background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;padding:10px 14px;margin:10px 0 16px;color:#1d4ed8;font-size:13px}
+.warn{background:#fffbeb;border:1px solid #fde68a;border-radius:6px;padding:10px 14px;margin:10px 0 16px;color:#92400e;font-size:13px}
+.sig{font-family:"Cascadia Code","Fira Code",Consolas,monospace;font-size:12.5px;background:#f0f4fa;border-radius:4px;padding:2px 7px;color:#0550ae}
+</style>
+</head>
+<body>
+<nav>
+  <h2>Содержание</h2>
+  <a href="#quickstart">Быстрый старт</a>
+  <a href="#setup">Настройка</a>
+  <a href="#settings" class="h2">— Режимы строк</a>
+  <a href="#lexsettings" class="h2">— Символы слов</a>
+  <a href="#comments" class="h2">— Комментарии</a>
+  <hr>
+  <a href="#tlex">Тип TLex</a>
+  <hr>
+  <a href="#imperative">Императивный API</a>
+  <a href="#is" class="h2">— is_</a>
+  <a href="#get" class="h2">— get_</a>
+  <a href="#expected" class="h2">— expected_</a>
+  <hr>
+  <a href="#declarative">Декларативный parse()</a>
+  <a href="#capture" class="h2">— Захват (Word, Int…)</a>
+  <a href="#compare" class="h2">— Сравнение (ThisWord…)</a>
+  <a href="#shorthand" class="h2">— Сокращения</a>
+  <a href="#control" class="h2">— Case / Opt / End</a>
+  <a href="#expected2" class="h2">— Expected / Error</a>
+  <a href="#act" class="h2">— Act</a>
+  <a href="#tstate" class="h2">— Продолжение (TState)</a>
+  <a href="#externparse" class="h2">— IParse (расширение)</a>
+  <hr>
+  <a href="#qt">Qt / QString</a>
+</nav>
+
+<main>
+<h1>TLexem / TParser — Руководство пользователя</h1>
+<p>Лексер и рекурсивный парсер с откатом для разбора конфигурационных текстов. Минимум динамической памяти, поддержка Unicode (UTF-32 внутри), разных кодировок при загрузке и опциональный Qt.</p>
+
+<!-- ═══════════════════ БЫСТРЫЙ СТАРТ ═══════════════════ -->
+<h2 id="quickstart">Быстрый старт</h2>
+
+<h3>Минимальный пример</h3>
+<pre><span class="kw">using namespace</span> DefLex;
+
+TParser p;
+p.assign(<span class="st">"x = 42 ;"</span>);
+p.end_of_init();
+
+std::string name;
+<span class="kw">int</span> value = 0;
+
+<span class="kw">if</span> (p.parse({ Word(name), <span class="st">'='</span>, Int(value), <span class="st">';'</span> }))
+{
+    <span class="cm">// name == "x",  value == 42</span>
+}</pre>
+
+<h3>Разбор нескольких записей в цикле</h3>
+<pre>p.assign(<span class="st">"x = 1; y = 2; z = 3;"</span>);
+p.end_of_init();
+
+TState s(0);          <span class="cm">// начальная позиция</span>
+std::string name;
+<span class="kw">int</span> val = 0;
+
+<span class="kw">while</span> (s = p.parse(s, { Word(name), <span class="st">'='</span>, Int(val), <span class="st">';'</span> }))
+{
+    printf(<span class="st">"%s = %d\n"</span>, name.c_str(), val);
+}</pre>
+
+<h3>Разбор с альтернативами</h3>
+<pre>p.assign(<span class="st">"x = 3.14; msg = \"hello\";"</span>);
+p.end_of_init();
+
+TState s(0);
+std::string name;
+<span class="kw">double</span> fval = 0;
+std::string sval;
+
+<span class="kw">while</span> (s = p.parse(s, { Case({
+    { Word(name), <span class="st">'='</span>, Float(fval), <span class="st">';'</span> },   <span class="cm">// ветка: имя = число</span>
+    { Word(name), <span class="st">'='</span>, Str(sval),   <span class="st">';'</span> },   <span class="cm">// ветка: имя = строка</span>
+}) }))
+{
+    printf(<span class="st">"%s\n"</span>, name.c_str());
+}</pre>
+
+<!-- ═══════════════════ НАСТРОЙКА ═══════════════════ -->
+<h2 id="setup">Настройка лексера</h2>
+
+<h3>Порядок вызовов</h3>
+<pre><span class="cm">// 1. Создать парсер</span>
+TParser p;
+
+<span class="cm">// 2. Все настройки — ДО end_of_init()</span>
+p.set_C_style(<span class="kw">true</span>);
+p.set_end_ofLine_comment(<span class="st">"//"</span>);
+p.set_open_comment(<span class="st">"/*"</span>);
+p.set_close_comment(<span class="st">"*/"</span>);
+p.add_ex_exSym(<span class="st">"=>"</span>, 300);  <span class="cm">// двухсимвольный оператор с кодом 300</span>
+p.add_ex_exSym(<span class="st">"<="</span>, 301);
+
+<span class="cm">// 3. Загрузить текст и токенизировать</span>
+p.assign(text);
+p.end_of_init();
+
+<span class="cm">// 4. Парсить</span>
+p.parse({ ... });</pre>
+
+<div class="note">Настройки (режим строк, символы, комментарии) применяются при токенизации — поэтому они должны быть установлены до <code>end_of_init()</code>. После <code>assign()</code>+<code>end_of_init()</code> поток токенов зафиксирован.</div>
+
+<h3 id="settings">Режимы строк</h3>
+<table>
+<tr><th>Метод / режим</th><th>Описание</th><th>Пример</th></tr>
+<tr><td><span class="sig">set_C_style(false)</span><br><small>SIMPLE (по умолчанию)</small></td><td>Строки без escape-последовательностей</td><td><code>"path\to\file"</code> → <code>path\to\file</code></td></tr>
+<tr><td><span class="sig">set_C_style(true)</span><br><small>CSTYLE</small></td><td>Стандартные C-escape: \n \t \\ \" и т.п.</td><td><code>"line\n"</code> → строка с переводом строки</td></tr>
+<tr><td><span class="sig">set_string_mode(StringMode::PYTHON)</span></td><td>Python-подобные: \xNN, \uNNNN, \UNNNNNNNN</td><td><code>"\u041F"</code> → «П»</td></tr>
+<tr><td><span class="sig">set_string_mode(StringMode::CPP)</span></td><td>C++: \0..\377, \xNN, \uNNNN</td><td><code>"\xFF"</code> → байт 255</td></tr>
+<tr><td><span class="sig">set_string_mode(StringMode::RAW)</span></td><td>Сырые строки R"(...)"</td><td><code>R"(no\escape)"</code></td></tr>
+</table>
+
+<h3 id="lexsettings">Расширение символов слов</h3>
+<pre><span class="cm">// Символы, с которых может начинаться слово (и входят в тело)</span>
+p.ex_word_symbols_first(<span class="st">"@$"</span>);
+<span class="cm">// Теперь "@set" и "$var" — одно слово</span>
+
+<span class="cm">// Символы, которые могут стоять внутри слова (не начинают)</span>
+p.ex_word_symbols(<span class="st">"-."</span>);
+<span class="cm">// Теперь "v1.2" и "my-flag" — одно слово</span>
+
+<span class="cm">// Отменить ранее добавленный символ</span>
+p.ex_word_symbols(<span class="st">"."</span>, <span class="kw">false</span>);
+<span class="cm">// Точка снова разделитель; дефис остался в теле слова</span>
+
+<span class="cm">// Кавычки как обычные символы (строки не читаются)</span>
+p.set_quote_as_sym(<span class="kw">true</span>);</pre>
+
+<div class="warn">Базовый алфавит <code>a-z A-Z 0-9 _</code> нельзя исключить через <code>ex_word_symbols("_", false)</code> — он зашит в switch лексера. Метод предназначен для отмены символов, добавленных через <code>ex_word_symbols()</code>.</div>
+
+<h3 id="comments">Комментарии и расширенные символы</h3>
+<pre><span class="cm">// Однострочный комментарий</span>
+p.set_end_ofLine_comment(<span class="st">"//"</span>);    <span class="cm">// # для Python-стиля</span>
+
+<span class="cm">// Многострочный комментарий</span>
+p.set_open_comment(<span class="st">"/*"</span>);
+p.set_close_comment(<span class="st">"*/"</span>);
+
+<span class="cm">// Двухсимвольные операторы</span>
+<span class="kw">int</span> CODE_ARROW = p.add_ex_exSym(<span class="st">"=>"</span>, 300);   <span class="cm">// возвращает код</span>
+<span class="kw">int</span> CODE_LE    = p.add_ex_exSym(<span class="st">"<="</span>, 301);
+
+<span class="cm">// Использование в parse():</span>
+p.parse({ Word(name), ThisSym(300), Word(target) });   <span class="cm">// => как оператор</span></pre>
+
+<!-- ═══════════════════ TLex ═══════════════════ -->
+<h2 id="tlex">Тип токена TLex</h2>
+<table>
+<tr><th>Поле</th><th>Тип</th><th>Описание</th></tr>
+<tr><td><code>type</code></td><td><code>lex_TYPE</code></td><td><code>lex_WORD</code> <code>lex_SYMBOL</code> <code>lex_STRING</code> <code>lex_INTEGER</code> <code>lex_FLOAT</code> <code>lex_EOF</code></td></tr>
+<tr><td><code>v_s</code></td><td><code>TStr</code></td><td>Текстовое содержимое (нет владения — ссылается в буфер TTextStorage)</td></tr>
+<tr><td><code>v_i</code></td><td><code>unsigned</code></td><td>Целое значение (INTEGER) или код символа (SYMBOL)</td></tr>
+<tr><td><code>v_f</code></td><td><code>double</code></td><td>Вещественное значение (FLOAT)</td></tr>
+<tr><td><code>col</code>, <code>lin</code></td><td><code>int</code></td><td>Позиция в исходном тексте (строка, колонка)</td></tr>
+<tr><td><code>ok</code></td><td><code>bool</code></td><td>Валидность токена; <code>if (lx)</code> эквивалентно <code>if (lx.ok)</code></td></tr>
+</table>
+
+<h3>TStr</h3>
+<pre><span class="cm">// TStr — нет копирования; ссылается в оригинальный буфер</span>
+TStr s = lx.v_s;
+std::string utf8 = s.to_std_string();          <span class="cm">// → UTF-8 std::string</span>
+std::string u32  = s.cast_to&lt;std::string&gt;();  <span class="cm">// то же самое</span>
+std::u32string u = s.cast_to&lt;std::u32string&gt;();
+<span class="cm">// s.str — const char32_t*, s.length — int</span>
+<span class="cm">// сравнение без аллокации:</span>
+<span class="kw">if</span> (s == <span class="st">"hello"</span>) { ... }   <span class="cm">// с char*, TStr, std::string</span></pre>
+
+<!-- ═══════════════════ ИМПЕРАТИВНЫЙ API ═══════════════════ -->
+<h2 id="imperative">Императивный API</h2>
+
+<h3 id="is">is_* — проверка без сдвига позиции</h3>
+<pre><span class="kw">if</span> (p.is_word())              { ... }  <span class="cm">// текущая лексема — слово</span>
+<span class="kw">if</span> (p.is_this_word(<span class="st">"begin"</span>)) { ... }  <span class="cm">// слово == "begin"</span>
+<span class="kw">if</span> (p.is_this_word(tstr))    { ... }  <span class="cm">// TStr, std::string, QString</span>
+<span class="kw">if</span> (p.is_sym())               { ... }  <span class="cm">// символ</span>
+<span class="kw">if</span> (p.is_this_sym(<span class="st">'='</span>))      { ... }  <span class="cm">// конкретный символ</span>
+<span class="kw">if</span> (p.is_this_sym(300))      { ... }  <span class="cm">// по коду (add_ex_exSym)</span>
+<span class="kw">if</span> (p.is_str())               { ... }  <span class="cm">// строковый литерал</span>
+<span class="kw">if</span> (p.is_int())               { ... }  <span class="cm">// целое число</span>
+<span class="kw">if</span> (p.is_float())             { ... }  <span class="cm">// float или int</span>
+<span class="kw">if</span> (p.is_eof())               { ... }  <span class="cm">// конец текста</span>
+<span class="kw">if</span> (p.is_number())            { ... }  <span class="cm">// [+-] число</span></pre>
+
+<h3 id="get">get_* — проверка и сдвиг позиции</h3>
+<p>Возвращают <code>const TLex&amp;</code>. При несовпадении возвращают <code>fail</code> (ok=false) без сдвига.</p>
+<pre><span class="kw">if</span> (<span class="kw">const</span> TLex& lx = p.get_word()) {
+    std::string name = lx.v_s.to_std_string();  <span class="cm">// позиция сдвинута</span>
+}
+<span class="kw">if</span> (p.get_this_word(<span class="st">"end"</span>))  { ... }  <span class="cm">// сдвиг только если совпало</span>
+<span class="kw">if</span> (p.get_this_sym(<span class="st">'='</span>))    { ... }
+<span class="kw">const</span> TLex& lx = p.get_int();
+<span class="kw">if</span> (lx) { <span class="kw">int</span> v = lx.v_i; }</pre>
+
+<h3 id="expected">expected_* — обязательные элементы (throw при ошибке)</h3>
+<pre><span class="cm">// Если совпадение не найдено — вызывает TParseError::on_error() → по умолчанию throw std::string</span>
+p.expected_this_word(<span class="st">"begin"</span>);
+p.expected_this_sym(<span class="st">'{'</span>);
+<span class="kw">const</span> TLex& name = p.expected_word();
+<span class="kw">const</span> TLex& val  = p.expected_int();
+
+<span class="cm">// Пример с пользовательским обработчиком ошибок:</span>
+<span class="kw">struct</span> MyError : TParseError {
+    <span class="kw">void</span> on_error(TPos pos, <span class="kw">const char</span>* msg, <span class="kw">int</span> code) override {
+        fprintf(stderr, <span class="st">"Ошибка [%d:%d]: %s\n"</span>, pos.lin, pos.col, msg);
+        throw *this;
+    }
+} err;
+p.set_error_handler(err);</pre>
+
+<!-- ═══════════════════ ДЕКЛАРАТИВНЫЙ ═══════════════════ -->
+<h2 id="declarative">Декларативный parse()</h2>
+<p>Принимает <code>std::initializer_list&lt;LexItem&gt;</code> — список дескрипторов. Если все элементы совпали — позиция сдвигается и переменные заполняются. Если нет — откат к начальной позиции, переменные не изменяются.</p>
+
+<h3 id="capture">Дескрипторы захвата</h3>
+<table>
+<tr><th>Дескриптор</th><th>Совпадает с</th><th>Варианты аргумента</th></tr>
+<tr><td><code>Word(x)</code></td><td>любое слово</td><td><code>std::string&amp;</code> <code>TStr&amp;</code> <code>TLex&amp;</code> <code>QString&amp;</code></td></tr>
+<tr><td><code>Str(x)</code></td><td>строковый литерал</td><td><code>std::string&amp;</code> <code>TStr&amp;</code> <code>TLex&amp;</code> <code>QString&amp;</code></td></tr>
+<tr><td><code>Sym(x)</code></td><td>любой символ</td><td><code>int&amp;</code> <code>std::string&amp;</code> <code>TStr&amp;</code> <code>TLex&amp;</code> <code>QString&amp;</code></td></tr>
+<tr><td><code>Int(x)</code></td><td>целое число</td><td><code>int&amp;</code> <code>std::string&amp;</code> <code>TStr&amp;</code> <code>TLex&amp;</code> <code>QString&amp;</code></td></tr>
+<tr><td><code>Float(x)</code></td><td>float или int</td><td><code>float&amp;</code> <code>double&amp;</code> <code>TStr&amp;</code> <code>TLex&amp;</code> <code>QString&amp;</code></td></tr>
+<tr><td><code>Any(x)</code></td><td>любая лексема (кроме EOF)</td><td><code>std::string&amp;</code> <code>TStr&amp;</code> <code>TLex&amp;</code> <code>QString&amp;</code></td></tr>
+<tr><td><code>Eof()</code></td><td>конец текста</td><td><code>TLex&amp;</code></td></tr>
+</table>
+
+<pre><span class="cm">// Захват в разные типы</span>
+std::string sname; TStr tname; TLex lname;
+p.parse({ Word(sname) });   <span class="cm">// → std::string</span>
+p.parse({ Word(tname) });   <span class="cm">// → TStr (нет копирования)</span>
+p.parse({ Word(lname) });   <span class="cm">// → TLex (позиция + все поля)</span>
+
+<span class="cm">// TStr удобна когда нужно только сравнить:</span>
+TStr found;
+<span class="kw">if</span> (p.parse({ Word(found) }) && found == <span class="st">"begin"</span>) { ... }</pre>
+
+<h3 id="compare">Дескрипторы сравнения</h3>
+<table>
+<tr><th>Дескриптор</th><th>Совпадает с</th><th>Варианты аргумента</th></tr>
+<tr><td><code>ThisWord(x)</code></td><td>конкретное слово</td><td><code>const char*</code> <code>const TStr&amp;</code> <code>const std::string&amp;</code> <code>const TLex&amp;</code> <code>const QString&amp;</code></td></tr>
+<tr><td><code>ThisSym(x)</code></td><td>конкретный символ</td><td><code>int</code> <code>const char*</code> <code>const TStr&amp;</code> <code>const std::string&amp;</code> <code>const TLex&amp;</code> <code>const QString&amp;</code></td></tr>
+</table>
+
+<h3 id="shorthand">Сокращения в initializer_list</h3>
+<p>При построении <code>LexItem</code> из инициализаторов C++ автоматически выбирает конструктор:</p>
+<table>
+<tr><th>Выражение</th><th>Эквивалент</th></tr>
+<tr><td><code>'='</code></td><td><code>ThisSym('=')</code></td></tr>
+<tr><td><code>42</code></td><td><code>ThisSym(42)</code></td></tr>
+<tr><td><code>"begin"</code></td><td><code>ThisWord("begin")</code></td></tr>
+<tr><td><code>name</code> (std::string&amp;)</td><td><code>Word(name)</code></td></tr>
+<tr><td><code>val</code> (int&amp;)</td><td><code>Int(val)</code></td></tr>
+<tr><td><code>fv</code> (double&amp;)</td><td><code>Float(fv)</code></td></tr>
+</table>
+
+<pre><span class="cm">// Идиоматичная запись — без явных конструкторов:</span>
+std::string name; <span class="kw">int</span> val;
+p.parse({ name, <span class="st">'='</span>, val, <span class="st">';'</span> });
+<span class="cm">// эквивалентно:</span>
+p.parse({ Word(name), ThisSym(<span class="st">'='</span>), Int(val), ThisSym(<span class="st">';'</span>) });</pre>
+
+<h3 id="control">Управляющие элементы: Case, Opt, End</h3>
+
+<h3>Case — ветвление</h3>
+<p>Пробует каждую ветку по порядку; возвращает первую успешную.</p>
+<pre><span class="kw">using namespace</span> DefLex;
+std::string type; <span class="kw">int</span> ival; std::string sval;
+
+p.parse({ Word(type), <span class="st">'='</span>, Case({
+    { Int(ival)  },      <span class="cm">// ветка 1: целое</span>
+    { Str(sval)  },      <span class="cm">// ветка 2: строка</span>
+    { <span class="st">"true"</span>, End() },  <span class="cm">// ветка 3: булево</span>
+}), <span class="st">';'</span> });
+
+<span class="cm">// Несколько типов записей в цикле:</span>
+TState s(0);
+std::string name; <span class="kw">double</span> fval;
+<span class="kw">while</span> (s = p.parse(s, { Case({
+    { name, <span class="st">"float"</span>, <span class="st">';'</span> },
+    { name, <span class="st">"str"</span>,   <span class="st">';'</span> },
+}) })) {
+    <span class="cm">// обработать запись</span>
+}</pre>
+
+<h3>Opt — опциональный блок</h3>
+<pre><span class="kw">int</span> size = 0;
+<span class="cm">// "name [= 42] ;" — квадратные скобки показывают опциональность</span>
+p.parse({ Word(name), Opt({ <span class="st">'='</span>, Int(size) }), <span class="st">';'</span> });
+<span class="cm">// Если "= 42" нет — size остаётся 0, разбор продолжается</span>
+
+<span class="cm">// Opt() без аргумента — пустая опция (всегда успешна)</span>
+p.parse({ Word(name), Opt({ <span class="st">'['</span>, Int(size), <span class="st">']'</span> }), <span class="st">';'</span> });</pre>
+
+<h3>End — досрочный выход</h3>
+<pre><span class="kw">int</span> stop = 0;
+<span class="cm">// End() делает parse успешным в этой точке, остаток списка не обрабатывается</span>
+<span class="cm">// Позиция остаётся на текущей лексеме</span>
+TState s(0);
+<span class="kw">while</span> (s = p.parse(s, { Case({
+    { name, <span class="st">'='</span>, Int(ival), <span class="st">';'</span> },
+    { End(stop) }              <span class="cm">// stop = 2 если встречена эта ветка</span>
+}) })) {
+    <span class="kw">if</span> (stop) <span class="kw">break</span>;
+}</pre>
+
+<h3 id="expected2">Expected и Error — обязательные части с ошибкой</h3>
+<pre><span class="cm">// Expected: все элементы блока обязаны совпасть, иначе throw</span>
+p.parse({ Word(name), Expected({ <span class="st">'='</span>, Int(val), <span class="st">';'</span> }) });
+<span class="cm">// Отличие от обычного: parse() вернёт false, но Expected выбросит исключение</span>
+<span class="cm">// если совпал первый элемент, а дальше нет</span>
+
+<span class="cm">// Error: немедленный throw при достижении этой точки</span>
+<span class="kw">try</span> {
+    p.parse({ Word(name), <span class="st">'='</span>, Error(<span class="st">"Ожидается значение после '='"</span>) });
+} <span class="kw">catch</span> (std::string& msg) {
+    fprintf(stderr, <span class="st">"%s\n"</span>, msg.c_str());
+}</pre>
+
+<h3 id="act">Act — действие при совпадении</h3>
+<pre><span class="cm">// Лямбда вызывается в момент фиксации результата (все элементы совпали)</span>
+p.parse({ Word(name), <span class="st">'='</span>, Int(val),
+    Act([&](<span class="kw">const</span> TLexItem&) {
+        printf(<span class="st">"Assigned %s = %d\n"</span>, name.c_str(), val);
+    })
+});
+
+<span class="cm">// Через строку (выводит строку при совпадении):</span>
+p.parse({ <span class="st">"begin"</span>, Act(<span class="st">"Найден begin"</span>), Word(name) });</pre>
+
+<h3 id="tstate">Продолжение разбора (TState)</h3>
+<p>Двухаргументный <code>parse(state, list)</code> принимает явную позицию, не двигает внутренний курсор. Однааргументный <code>parse(list)</code> использует текущую позицию и, при успехе, сдвигает её.</p>
+<pre><span class="cm">// Вариант 1: однааргументный — для последовательного чтения</span>
+p.parse({ Word(name), <span class="st">'='</span>, Int(val) });
+p.parse({ <span class="st">';'</span> });   <span class="cm">// продолжает с того места</span>
+
+<span class="cm">// Вариант 2: с явным состоянием — позволяет возвращаться</span>
+TState s(0);   <span class="cm">// начало потока</span>
+<span class="kw">while</span> (s = p.parse(s, { ... })) { ... }
+
+<span class="cm">// Явный откат к сохранённой позиции:</span>
+TState checkpoint = p.get_state();
+<span class="kw">if</span> (!p.parse({ ... })) {
+    p.restore_state(checkpoint);  <span class="cm">// вернуться если не совпало</span>
+}</pre>
+
+<div class="note">Однааргументный <code>parse(list)</code> уже делает откат внутри: если шаблон не совпал — позиция возвращается к точке до вызова автоматически.</div>
+
+<h3 id="externparse">Расширение парсера (IParse)</h3>
+<p>Для нестандартного разбора (например, знаковых чисел, выражений) реализуйте интерфейс <code>DefLex::IParse</code>:</p>
+<pre><span class="kw">struct</span> SignedInt : <span class="kw">public</span> DefLex::IParse {
+    <span class="kw">mutable</span> DefLex::LexItem val;
+    SignedInt(<span class="kw">int</span>& v) : val(v) {}
+
+    DefLex::TIdx match_item(<span class="kw">const</span> TParser& p, <span class="kw">const</span> DefLex::LexItem&, <span class="kw">int</span> idx) <span class="kw">const override</span> {
+        <span class="kw">if</span> (<span class="kw">const</span> TLex& lx = p.lexem(idx); lx.is_this_sym(<span class="st">'-'</span>))
+            <span class="kw">if</span> (p.lexem(idx+1).is_int()) <span class="kw">return</span> DefLex::TIdx(idx+2);
+        <span class="kw">if</span> (p.lexem(idx).is_int()) <span class="kw">return</span> DefLex::TIdx(idx+1);
+        <span class="kw">return</span> DefLex::TIdx::Fail();
+    }
+    <span class="kw">void</span> assign_item_data(<span class="kw">const</span> TParser& p, DefLex::LexItem& dest, <span class="kw">int</span> idx) <span class="kw">const override</span> {
+        <span class="kw">int</span> sign = 1;
+        <span class="kw">if</span> (p.lexem(idx).is_this_sym(<span class="st">'-'</span>)) { sign = -1; ++idx; }
+        p.assign_item_data(val, p.lexem(idx));
+        <span class="cm">/* применить знак */</span>
+    }
+};
+
+<span class="kw">int</span> v; SignedInt si(v);
+p.parse({ Word(name), <span class="st">'='</span>, si, <span class="st">';'</span> });</pre>
+
+<!-- ═══════════════════ QT ═══════════════════ -->
+<h2 id="qt">Поддержка QString</h2>
+
+<h3>Включение</h3>
+<pre><span class="cm">// В lexer.h установить:</span>
+<span class="kw">namespace</span> LexerConfig { <span class="kw">enum</span> { QString_ENABLE = 1 }; }
+
+<span class="cm">// Подключать QString ДО lexer.h/tparser.h:</span>
+#include &lt;QString&gt;
+#include &lt;tparser.h&gt;</pre>
+
+<h3>Загрузка и конвертация</h3>
+<pre"><span class="cm">// Загрузка текста из QString:</span>
+QString text = <span class="st">"name = value ;"</span>;
+p.assign(text);          <span class="cm">// UTF-16 → UTF-32, через toUtf8()</span>
+p.end_of_init();
+
+<span class="cm">// Конвертация TStr в QString (из любой лексемы):</span>
+TStr ts = lx.v_s;
+QString q = ts.cast_to&lt;QString&gt;();   <span class="cm">// через Q::fromUcs4()</span></pre>
+
+<h3>Захват в QString</h3>
+<pre>QString name, value;
+p.parse({ Word(name), <span class="st">'='</span>, Str(value), <span class="st">';'</span> });
+
+QString istr;
+p.parse({ Int(istr) });    <span class="cm">// → Q::number(v)</span>
+p.parse({ Float(istr) });  <span class="cm">// → Q::number(v)</span></pre>
+
+<h3>Сравнение с QString</h3>
+<pre">const QString kw = <span class="st">"begin"</span>;
+
+<span class="cm">// Императивный стиль:</span>
+<span class="kw">if</span> (p.is_this_word(kw))     { ... }
+<span class="kw">if</span> (p.get_this_word(kw))    { ... }
+p.expected_this_word(kw);
+
+<span class="cm">// Декларативный стиль:</span>
+p.parse({ ThisWord(kw), Word(name) });
+p.parse({ Word(name), ThisSym(QString(<span class="st">"=>"</span>)), Word(target) });</pre>
+</main>
+</body>
+</html>
