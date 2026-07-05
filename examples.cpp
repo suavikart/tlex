@@ -1,14 +1,14 @@
-// examples.cpp — наглядные примеры использования TLexem / TParser
+// examples.cpp - наглядные примеры использования TLexem / TParser
 //
 // Каждый пример самодостаточен: можно скопировать функцию и запустить.
 // Для компиляции: g++ -std=c++17 examples.cpp lexer.cpp tparser.cpp -o examples
 //
 // Содержание:
-//   1.  TLexem — прямая работа с лексером
-//   2.  TParser::parse() — декларативный разбор
+//   1.  TLexem - прямая работа с лексером
+//   2.  TParser::parse() - декларативный разбор
 //   3.  INI-файл (секции, ключ=значение, комментарии)
 //   4.  Простые выражения: get_/is_ вручную
-//   5.  CSV — разделитель-запятая как символ слова не подходит, пример через is_/get_
+//   5.  CSV - разделитель-запятая как символ слова не подходит, пример через is_/get_
 //   6.  Расширение алфавита: @переменные, $переменные
 //   7.  QString-интеграция (компилируется только при Qt)
 
@@ -33,7 +33,7 @@ void example_lexem_tokens()
 
     while (!lex.is_eof())
     {
-        const TLex& t = lex.cur();
+        const TLex t = lex.cur();
         if      (t.is_word())  printf("WORD    : %s\n",    t.v_s.to_std_string().c_str());
         else if (t.is_int())   printf("INTEGER : %u\n",    t.v_i);
         else if (t.is_float()) printf("FLOAT   : %g\n",    t.v_f);
@@ -128,7 +128,7 @@ void example_eval_expr()
 
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 2. TParser::parse() — декларативный разбор одного присваивания
+// 2. TParser::parse() - декларативный разбор одного присваивания
 //    "имя = число"
 // ─────────────────────────────────────────────────────────────────────────────
 void example_parser_assign()
@@ -144,7 +144,7 @@ void example_parser_assign()
     std::string name;
     int         value = 0;
 
-    // Один вызов parse: слово, '=', целое — всё сразу
+    // Один вызов parse: слово, '=', целое - всё сразу
     TState ok = p.parse({ Word(name), ThisSym("="), Int(value) });
 
     if (ok)
@@ -168,12 +168,12 @@ void example_ini()
         [network]
         host = localhost
         port = 8080
-	)pini";
+        )pini";
 
     using namespace tlex;
 
     TParser p;
-    p.set_end_ofLine_comment(";");   // '; ...' до конца строки — комментарий
+    p.set_end_ofLine_comment(";");   // '; ...' до конца строки - комментарий
     p.assign(ini);
     p.end_of_init();
 
@@ -182,7 +182,7 @@ void example_ini()
         return (bool)p.parse({ ThisSym("["), Word(name), ThisSym("]") });
     };
 
-    // Шаблон: ключ = значение  (значение — слово или целое)
+    // Шаблон: ключ = значение  (значение - слово или целое)
     auto parse_kv_word = [&](std::string& k, std::string& v) -> bool {
         return (bool)p.parse({ Word(k), ThisSym("="), Word(v) });
     };
@@ -209,7 +209,7 @@ void example_ini()
         }
         else
         {
-            // Нераспознанный токен — пропустить (защита от зависания)
+            // Нераспознанный токен - пропустить (защита от зависания)
             p.next();
         }
     }
@@ -257,7 +257,7 @@ void example_function_call()
                 const TLex& w = p.get_word();
                 printf("  word(%s)", w.v_s.to_std_string().c_str());
             }
-            else break; // что-то неожиданное — выходим
+            else break; // что-то неожиданное - выходим
         }
         while (p.get_this_sym(","));   // есть запятая → следующий аргумент
     }
@@ -271,7 +271,7 @@ void example_function_call()
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 5. CSV: строки через запятую
-//    Запятая — явный разделитель: читаем значение, затем get_this_sym(",").
+//    Запятая - явный разделитель: читаем значение, затем get_this_sym(",").
 // ─────────────────────────────────────────────────────────────────────────────
 void example_csv()
 {
@@ -332,7 +332,7 @@ void example_extended_words()
     printf("\n── 6. Расширенный алфавит: @var и $var ─────────────────────────\n");
 
     TParser p;
-    p.ex_word_symbols_first("@$");   // @ и $ — начало слова
+    p.ex_word_symbols_first("@$");   // @ и $ - начало слова
     p.assign("$price = @discount + 10");
     p.end_of_init();
 
@@ -365,7 +365,7 @@ void example_extended_words()
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 7. Case: разбор с альтернативами — объявление переменной
+// 7. Case: разбор с альтернативами - объявление переменной
 //    "int name" | "float name" | "string name"
 // ─────────────────────────────────────────────────────────────────────────────
 void example_case()
@@ -408,7 +408,7 @@ void example_case()
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 8. Сохранение/восстановление позиции: откат при неудаче
-//    Пробуем разобрать "имя:" (метку), иначе — просто имя.
+//    Пробуем разобрать "имя:" (метку), иначе - просто имя.
 // ─────────────────────────────────────────────────────────────────────────────
 void example_save_restore()
 {
@@ -430,7 +430,7 @@ void example_save_restore()
             continue;
         }
 
-        // Откат — пробуем разобрать как просто слово
+        // Откат - пробуем разобрать как просто слово
         p.restore_state(saved);
 
         if (const TLex& w = p.get_word())
@@ -439,7 +439,7 @@ void example_save_restore()
             continue;
         }
 
-        // Всё остальное — пропускаем
+        // Всё остальное - пропускаем
         p.next();
     }
     // Вывод:
@@ -511,35 +511,31 @@ void example_utf8()
             printf("SYMBOL  : '%c'\n", (char)t.v_i);
         lex.next_lex();
     }
-    // Вывод:
-    //   WORD    : ширина
-    //   SYMBOL  : '='
-    //   INTEGER : 1920
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 
 int main()
 {
-     using namespace tlex;
-     enum { CODE_ASSIGN= 1000, CODE_LE };
+    using namespace tlex;
+    enum { CODE_ASSIGN= 1000, CODE_LE };
 
-     const char *input = "int x := 2 <= 3;";
-     TParser p;
-     p.add_ex_exSym(U":=", CODE_ASSIGN);
-     p.add_ex_exSym(U"<=", CODE_LE);
-     p.assign(input);
-     p.end_of_init();
+    const char *input = "int x := 2 <= 3;";
+    TParser p;
+    p.add_ex_exSym(U":=", CODE_ASSIGN);
+    p.add_ex_exSym(U"<=", CODE_LE);
+    p.assign(input);
+    p.end_of_init();
 
-     std::string type, var, op;
-     int  v1, v2;
+    std::string type, var, op;
+    int  v1, v2;
 
-     p.parse({ type, var, ThisSym(":="), v1, Sym(op), v2, ';' });
-     // type == "int"
-     // var  == "x"
-     // v1   == 2
-     // op   == "<="
-     // v2   == 3
+    p.parse({ type, var, ThisSym(":="), v1, Sym(op), v2, ';' });
+    // type == "int"
+    // var  == "x"
+    // v1   == 2
+    // op   == "<="
+    // v2   == 3
 
 
     example_lexem_tokens();

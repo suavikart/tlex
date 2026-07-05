@@ -1,5 +1,5 @@
 ﻿// TLex / TParser - lightweight C++ lexer and parser
-// Copyright (c) 1995–2026 Suavik  |  github.com/suavik/tlex
+// Copyright (c) 1995–2026 Suavik  |  github.com/suavikart/tlex
 // tg: t.me/Suavik  |  mail: gsuavik@gmail.com  |  instagram.com/suavikgenius/
 // MIT License - free to use and modify, keep this notice.
 
@@ -15,7 +15,7 @@
 #include <type_traits>
 #include <vector>
 
-// ── Forward declaration: позволяет хранить Qatar* без #include <QString> ───
+// ── Forward declaration: позволяет хранить QString* без #include <QString> ───
 class QString;
 
 namespace tlex {
@@ -490,7 +490,7 @@ struct TLexem
 
           TISLETTER()
           {
-               for (int i = 0; i < sizeof(alpha); ++i)
+               for (int i = 0, sz = sizeof(alpha)/sizeof(alpha[0]); i < sz; ++i)
                {
                     alpha[i]  = (i >= '0' && i <= '9') || (i >= 'a' && i <= 'z') || (i >= 'A' && i <= 'Z') || (i == '_');
                     letter[i] =                           (i >= 'a' && i <= 'z') || (i >= 'A' && i <= 'Z') || (i == '_');
@@ -702,13 +702,6 @@ public:
 
      static bool is_digit(char c) { return c >= '0' && c <= '9'; }
 
-     // UTF-8 continuation byte: 0x80..0xBF  (binary: 10xxxxxx)
-     static bool is_utf8_continuation(char c)
-     {
-          return (static_cast<unsigned char>(c) & 0xC0) == 0x80;
-     }
-
-
      bool is_letter(TChar c) const
      {
           if (c >= 128)
@@ -766,7 +759,7 @@ private:
      bool is_error_postfix(const char *errStr, int errCode);
      bool load_hex_bin_constant();
      bool check_uint_postfix(const char* errStr, int errCode);
-     bool try_load_raw_string();   // новый метод для сырых строк
+     bool try_load_raw_string();
 };
 
 ///////////////////////////

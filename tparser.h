@@ -1,5 +1,5 @@
-// TLex / TParser - lightweight C++ lexer and parser
-// Copyright (c) 1995–2026 Suavik  |  github.com/suavik/tlex
+﻿// TLex / TParser - lightweight C++ lexer and parser
+// Copyright (c) 1995–2026 Suavik  |  github.com/suavikart/tlex
 // tg: t.me/Suavik  |  mail: gsuavik@gmail.com  |  instagram.com/suavikgenius/
 // MIT License - free to use and modify, keep this notice.
 
@@ -49,7 +49,6 @@ typedef enum
      , lit_THISSYM_ctstr
      , lit_EOF
      , lit_EOF_lex
-
 
      , lit_CASE
      , lit_ACT_class
@@ -285,7 +284,6 @@ struct End : public TLexItem
      End(int& res) { dtype = lit_END;  dest.m_int = &res; res = 0; }
 };
 
-// Error with message (replaces old Error for this functionality)
 struct ErrorMsg : public TLexItem
 {
      TErrorInfo errorInfo;
@@ -298,7 +296,7 @@ struct ErrorMsg : public TLexItem
           dest.m_errInfo = &errorInfo;
      }
 };
-// convenience alias
+
 using Error = ErrorMsg;
 
 struct LexItem : public TLexItem
@@ -386,6 +384,11 @@ struct TParser
      // Тело компилируется лениво - только при вызове в Qt-TU.
      template<class Q, class = if_qstr<Q>>
      void assign(const Q& src) { QB::template assign_src<Q>(*this, src); }
+     void assign(const TChar *src) 
+     { 
+        m_lexem.assign(src);
+        m_currentIdx = 0;
+     }
 
      void set_C_style      (bool c)          { m_lexem.set_C_style(c); }
      void set_quote_as_sym (bool asSym)      { m_lexem.set_quote_as_sym(asSym); }
@@ -532,7 +535,13 @@ protected:
           TMatchContext* prevCtx = nullptr;
           TMatchContext* nextCtx = nullptr;
           LexItem w;
-          TItemList::iterator nextUp; // следующий шаблон за lit_CASE
+          // ── Континуация (в терминах Prolog: goto_if_true последней инструкции блока) ──
+          // Заполняется только у контекста-фрейма конструкции (Case/Opt/Expected):
+          TItemList::iterator nextUp;    // первый итем родительского списка за конструкцией
+          TItemList::iterator nextUpEnd; // и end родительского списка
+          // У всех контекстов:
+          TMatchContext* frame  = nullptr; // фрейм объемлющей конструкции (nullptr на верхнем уровне)
+          bool           strict = false;  // true внутри Expected: несовпадение итема = ошибка (cut)
 
           operator bool() const { return ok; }
           TMatchContext() {}

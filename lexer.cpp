@@ -1,5 +1,5 @@
-// TLex / TParser - lightweight C++ lexer and parser
-// Copyright (c) 1995–2026 Suavik  |  github.com/suavik/tlex
+﻿// TLex / TParser - lightweight C++ lexer and parser
+// Copyright (c) 1995–2026 Suavik  |  github.com/suavikart/tlex
 // tg: t.me/Suavik  |  mail: gsuavik@gmail.com  |  instagram.com/suavikgenius/
 // MIT License - free to use and modify, keep this notice.
 
@@ -618,11 +618,13 @@ void TLexem::load_constant()
      unsigned long newVal = 0;
 
      ch = curChar();
-     const TChar dotNext = nextChar(1);
      // '.' - десятичная точка ТОЛЬКО если за ней цифра, e/E (экспонента) или f/F (суффикс).
      // "1." в конце клаузы (пробел/перевод строки/символ) остаётся INTEGER.  (паритет со старым лексером)
+     // nextChar(1) читается ТОЛЬКО при ch=='.': если число стоит в конце текста,
+     // curChar() - это терминатор, и безусловный nextChar(1) читал бы за границей буфера.
      const bool dot_is_float_sep = (ch == '.')
-          && ( is_digit(dotNext) || dotNext=='e' || dotNext=='E' || dotNext=='f' || dotNext=='F' );
+          && [this]{ const TChar dotNext = nextChar(1);
+                     return is_digit(dotNext) || dotNext=='e' || dotNext=='E' || dotNext=='f' || dotNext=='F'; }();
      if (isInt
           && !dot_is_float_sep
           && (ch != 'e' && ch != 'E'))

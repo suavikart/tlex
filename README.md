@@ -1,6 +1,6 @@
 # TLex / TParser
 
-A C++17 lexer and parser that has been in production since ~1995 (originally a port of Wirth's Modula lexer). Built for parsing configs, DSLs, and data formats — not for writing compilers.
+A C++17 lexer and parser that has been in production since ~1995 (originally a port of Wirth's Modula lexer). Built for parsing configs, DSLs, and data formats - not for writing compilers.
 
 See `examples.cpp` for complete, compilable examples.
 
@@ -8,13 +8,13 @@ See `examples.cpp` for complete, compilable examples.
 
 Three function families, consistent across all token types:
 
-- `is_*` — peek without consuming
-- `get_*` — consume if matched, return empty token otherwise
-- `expected_*` — consume or throw
+- `is_*` - peek without consuming
+- `get_*` - consume if matched, return empty token otherwise
+- `expected_*` - consume or throw
 
 Tokens reference the source buffer directly via `TStr` (pointer + length). No allocations except for strings with escape sequences. Internal representation is `char32_t`; input can be UTF-8, ASCII, Win1251, or KOI8-R.
 
-`TLex` is a lightweight value type — copy freely. In `TLexem` it is a single current token overwritten on each `next_lex()`, so take a copy if you need to keep it. `TParser` pre-tokenizes into a vector, so its `const TLex&` references are stable for the parser's lifetime.
+`TLex` is a lightweight value type - copy freely. In `TLexem` it is a single current token overwritten on each `next_lex()`, so take a copy if you need to keep it. `TParser` pre-tokenizes into a vector, so its `const TLex&` references are stable for the parser's lifetime.
 
 Other features: per-instance letter tables (`ex_word_symbols_first`, `ex_word_symbols`), multi-character operators (`add_ex_exSym`), line/column tracking on every token, save/restore state for backtracking, optional `QString` support.
 
@@ -27,14 +27,14 @@ Other features: per-instance letter tables (`ex_word_symbols_first`, `ex_word_sy
 
 ## Lexer
 
-`TLex` is a lightweight value type (two ints, a double, a `TStr`). `TLexem` produces one token at a time — `cur()` returns a reference valid only until the next `next_lex()` call. Copy when you need to keep a token.
+`TLex` is a lightweight value type (two ints, a double, a `TStr`). `TLexem` produces one token at a time - `cur()` returns a reference valid only until the next `next_lex()` call. Copy when you need to keep a token.
 
 ```cpp
 #include "lexer.h"
 using namespace tlex;
 
 // Input: "int x := 2 <= 3;"
-// "<=" registered as a compound symbol: lex.add_ex_exSym("<=", CODE_LE);
+// "<=" registered as a compound symbol: lex.add_ex_exSym( U"<=", CODE_LE);
 
 TTextStorage storage;
 storage.assign(input, TTextStorage::TEncoding::ASCII);
@@ -101,7 +101,7 @@ p.parse({ Word(type), Word(var), ThisSym(":="), Int(v1), Sym(op), Int(v2), ';' }
 // v2   == 3
 ```
 
-`int` and `std::string` can be passed directly — they wrap into `Int` and `Word` automatically. Wrappers are required for `Sym`, `Str`, `ThisSym`, and `ThisWord`:
+`int` and `std::string` can be passed directly - they wrap into `Int` and `Word` automatically. Wrappers are required for `Sym`, `Str`, `ThisSym`, and `ThisWord`:
 
 ```cpp
 std::string type, var, op;
@@ -155,18 +155,30 @@ else
         printf("name: %s\n", name.c_str());
 }
 ```
+## Case / Opt / Expected semantics
+
+- `Case({alt1, alt2, ...})` tries alternatives in order and commits to the
+  first one that allows the *rest of the pattern* to match. If the tail
+  fails, the parser backtracks and tries the next alternative.
+- `Opt({...})` matches its block 0 or 1 times. If matching the block makes
+  the tail fail, the parser retries without consuming it.
+- `Expected({...})` is a cut (as `!` in Prolog): once reached, every item
+  must match — a mismatch raises a parse error instead of backtracking.
+- Captured variables are assigned only when the whole `parse()` succeeds;
+  a failed parse leaves them untouched and restores the stream position.
+
 
 ## Options
 
 ```cpp
 p.set_C_style(true);              // strings with \n \t \\ etc.
-p.set_end_ofLine_comment("//");   // line comments
-p.set_open_comment("/*");         // block comments
-p.set_close_comment("*/");
-p.ex_word_symbols_first("@$");    // @ and $ can start an identifier
-p.ex_word_symbols("-");           // - can appear inside an identifier
-p.add_ex_exSym("<=", CODE_LE);   // compound operators
-p.add_ex_exSym(":=", CODE_ASSIGN);
+p.set_end_ofLine_comment( "//" );   // line comments
+p.set_open_comment( "/*" );         // block comments
+p.set_close_comment( "*/" );
+p.ex_word_symbols_first( "@$" );    // @ and $ can start an identifier
+p.ex_word_symbols( "-" );           // - can appear inside an identifier
+p.add_ex_exSym( U"<=", CODE_LE);   // compound operators
+p.add_ex_exSym( U":=", CODE_ASSIGN);
 ```
 
 ## QString

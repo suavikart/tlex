@@ -1,5 +1,5 @@
 // TLex / TParser - lightweight C++ lexer and parser
-// Copyright (c) 1995–2026 Suavik  |  github.com/suavik/tlex
+// Copyright (c) 1995–2026 Suavik  |  github.com/suavikart/tlex
 // tg: t.me/Suavik  |  mail: gsuavik@gmail.com  |  instagram.com/suavikgenius/
 // MIT License - free to use and modify, keep this notice.
 
@@ -565,6 +565,8 @@ void TParser::assign_item_data(LexItem& dest, const TLex& sour) const
                                 *dest.dest.m_int = sour.type == lex_EOF ? 1 : 2; 
                              break;
      case lit_CASE:          break; // служебный итем, ничего не возвращает
+     case lit_OPT:           break; // служебный итем (фрейм конструкции в цепочке)
+     case lit_EXPECTED:      break; // служебный итем (фрейм конструкции в цепочке)
      case lit_ACT_class:     dest.dest.m_actClass->call(dest);              break;
      case lit_EXTERNPARSE:   break; // обрабатывается на уровне индексов
      }
@@ -673,14 +675,19 @@ TState TParser::match( TItemList::iterator list, const TItemList::iterator& end
 
      if (list == end)
      {
-          context.w.dtype = lit_EOF;
-          if (depth>0)
-               return match( context.nextUp, end, context, depth-1 );
+          // Конец под-списка конструкции (Case/Opt/Expected): переход по континуации
+          // фрейма - продолжаем родительский список, не финализируя разбор.
+          // (в терминах Prolog: goto_if_true последней инструкции блока)
+          if (TMatchContext* f = context.frame)
+          {
+               context.frame  = f->frame;   // возврат на уровень родителя
+               context.strict = f->strict;
+               return match(f->nextUp, f->nextUpEnd, context, depth - 1);
+          }
 
-          if( m_stream[context.thisIdx].is_eof()
-             || depth==0 // разобрали не до конца, н шаблон закончился
-            )
-               on_end_of_parce(context);
+          // Конец шаблона верхнего уровня: финализация и присваивание данных.
+          context.w.dtype = lit_EOF;
+          on_end_of_parce(context);
           return context ? TState(context.thisIdx) : TState();
      }
 
@@ -688,59 +695,79 @@ TState TParser::match( TItemList::iterator list, const TItemList::iterator& end
      {
      case lit_CASE:
           {
-              context.nextUp = list;
-              ++context.nextUp;
+              // Контекст конструкции становится фреймом: хранит континуацию.
+              context.w         = *list;
+              context.nextUp    = list;
+              ++context.nextUp;            // первый итем за Case
+              context.nextUpEnd = end;
               for( auto &i : *(list->dest.m_caseList))
-                   if (auto res = match(i.begin(), i.end(), context, depth+1))
+              {
+                   TMatchContext subCtx;
+                   subCtx.prevCtx = &context;
+                   subCtx.thisIdx = context.thisIdx;
+                   subCtx.ok      = true;
+                   subCtx.frame   = &context;
+                   subCtx.strict  = false;  // альтернативам разрешено отказывать
+                   // Успех включает и родительский хвост (через континуацию);
+                   // отказ хвоста откатывается сюда - пробуем следующую альтернативу.
+                   if (auto res = match(i.begin(), i.end(), subCtx, depth+1))
                         return res;
+              }
+              if (context.strict) // Case внутри Expected: ни одна альтернатива не подошла
+                   m_lexem.m_error->error(m_stream[context.thisIdx], parse_EXPECTED, "Unexpected lexem");
               return Fail();
           }
           break;
 
      case lit_OPT:
           {
-          context.nextUp = list;
+          context.w         = *list;
+          context.nextUp    = list;
           ++context.nextUp;
-          if (auto res = match(list->dest.m_itemList->begin(), list->dest.m_itemList->end(), context, depth + 1))
+          context.nextUpEnd = end;
+          if (list->dest.m_itemList) // Opt() без списка - пустой, сразу мимо
           {
-               context.w = *list;
-
+               TMatchContext subCtx;
+               subCtx.prevCtx = &context;
+               subCtx.thisIdx = context.thisIdx;
+               subCtx.ok      = true;
+               subCtx.frame   = &context;
+               subCtx.strict  = false;    // необязательному блоку разрешено отказывать
+               if (auto res = match(list->dest.m_itemList->begin(), list->dest.m_itemList->end(), subCtx, depth + 1))
+                    return res;
+          }
+          // Блок не совпал (или отказал хвост после совпавшего блока):
+          // продолжаем без потребления лексем.
+          {
                TMatchContext nextCtx;
                nextCtx.prevCtx = &context;
-               nextCtx.thisIdx = res.lexIdx;
-               nextCtx.ok = true;
-               nextCtx.nextUp = end;
-               return match(++list, end, nextCtx, depth);
+               nextCtx.thisIdx = context.thisIdx;
+               nextCtx.ok      = true;
+               nextCtx.frame   = context.frame;
+               nextCtx.strict  = context.strict;
+               return match(context.nextUp, end, nextCtx, depth);
           }
-          return match(context.nextUp, end, context, depth + 1);
           }
           break;
 
      case lit_EXPECTED:
           {
-               TMatchContext expCtx;
-               expCtx.prevCtx = nullptr;
-               expCtx.nextUp = end;
-               expCtx.w = *list;
-               expCtx.thisIdx = context.thisIdx;
-               expCtx.ok = true;
+               // Cut: под-список матчируется строго - несовпадение любого итема
+               // порождает ошибку (strict), отката назад за Expected не существует.
+               context.w         = *list;
+               context.nextUp    = list;
+               ++context.nextUp;
+               context.nextUpEnd = end;
 
-               for( auto i = list->dest.m_itemList->begin(), e = list->dest.m_itemList->end(); i!=e; ++i )
-               {
-                    auto ni = i;
-                    ++ni;
-                    if (auto expRes = match(i, ni, expCtx, depth+1))
-                    {
-                         expCtx.thisIdx = expRes.lexIdx;
-                    }
-                    else
-                    {
-                         m_lexem.m_error->error(m_stream[expCtx.thisIdx], parse_EXPECTED, "Unexpected lexem");
-                         break;
-                    }
-               }
-
-               return match(context.nextUp, end, context, depth + 1);
+               TMatchContext subCtx;
+               subCtx.prevCtx = &context;
+               subCtx.thisIdx = context.thisIdx;
+               subCtx.ok      = true;
+               subCtx.frame   = &context;
+               subCtx.strict  = true;
+               if (auto res = match(list->dest.m_itemList->begin(), list->dest.m_itemList->end(), subCtx, depth + 1))
+                    return res;
+               return Fail(); // достижимо, только если обработчик ошибок не бросает исключение
           }
           break;
 
@@ -752,7 +779,6 @@ TState TParser::match( TItemList::iterator list, const TItemList::iterator& end
           nextCtx.prevCtx = &context;
           nextCtx.thisIdx = context.thisIdx;
           nextCtx.ok = true;
-          nextCtx.nextUp = end;
           on_end_of_parce(context);
           }
           return TState(context.thisIdx);
@@ -776,9 +802,12 @@ TState TParser::match( TItemList::iterator list, const TItemList::iterator& end
                nextCtx.prevCtx = &context;
                nextCtx.thisIdx = nidx.m_lexIdx;
                nextCtx.ok      = true;
-               nextCtx.nextUp  = end;
+               nextCtx.frame   = context.frame;   // наследуем уровень вложенности
+               nextCtx.strict  = context.strict;
                return match(++list, end, nextCtx, depth);
           }
+          if (context.strict) // внутри Expected: несовпадение = ошибка (cut)
+               m_lexem.m_error->error(m_stream[context.thisIdx], parse_EXPECTED, "Unexpected lexem");
      }
      
      return TState();
@@ -802,6 +831,9 @@ TState TParser::parse(TState startIdx, const TItemList& list)
           ctx.prevCtx = nullptr;
           ctx.nextCtx = nullptr;
           ctx.nextUp = list.end();
+          ctx.nextUpEnd = list.end();
+          ctx.frame  = nullptr;   // верхний уровень: континуации нет
+          ctx.strict = false;
           ctx.w = *list.begin();
 
           return match(list.begin(), list.end(), ctx, 0);
@@ -1219,6 +1251,7 @@ void test_expected_error()
      pars.assign("x = ;");
      pars.end_of_init();
 
+
      using namespace tlex;
      std::string var;
      int val = 0;
@@ -1260,6 +1293,85 @@ void test_expected_error()
      }
 
      printf("test_expected_error passed\n");
+}
+
+// Продолжение разбора после Case/Expected/Opt (континуации-фреймы в match).
+void test_construct_continuation()
+{
+     using namespace tlex;
+     int errors = 0;
+
+     // 1. Case + хвост: хвост матчируется, переменные заполняются
+     {
+          TParser p; p.assign("x = 5 ;"); p.end_of_init();
+          std::string a; int v = 0;
+          if (!p.parse({ Case({ { Word(a), '=' }, { Word(a), ':' } }), Int(v), ';' })
+              || a != "x" || v != 5 || !p.is_eof())
+          { printf("Error test_cont:1 Case+tail\n"); ++errors; }
+     }
+     // 2. Case: вторая альтернатива + хвост
+     {
+          TParser p; p.assign("x : 5 ;"); p.end_of_init();
+          std::string a; int v = 0;
+          if (!p.parse({ Case({ { Word(a), '=' }, { Word(a), ':' } }), Int(v), ';' }) || v != 5)
+          { printf("Error test_cont:2 Case alt2\n"); ++errors; }
+     }
+     // 3. Case совпал, но хвост отказал: parse=false, переменные НЕ тронуты, позиция восстановлена
+     {
+          TParser p; p.assign("x = 5 !"); p.end_of_init();
+          std::string a = "init"; int v = -1;
+          if (p.parse({ Case({ { Word(a), '=' } }), Int(v), ';' })
+              || v != -1 || a != "init" || p.m_currentIdx != 0)
+          { printf("Error test_cont:3 no premature assign\n"); ++errors; }
+     }
+     // 4. Expected + хвост: префикс заполняется, хвост потребляется
+     {
+          TParser p; p.assign("x = 5 ;"); p.end_of_init();
+          std::string a; int v = 0;
+          if (!p.parse({ Word(a), Expected({ '=', Int(v) }), ';' })
+              || a != "x" || v != 5 || !p.is_eof())
+          { printf("Error test_cont:4 Expected+tail\n"); ++errors; }
+     }
+     // 5. Expected как cut внутри Case: несовпадение -> ошибка, вторая альтернатива не пробуется
+     {
+          TParser p; p.assign("a + 1"); p.end_of_init();
+          std::string w; int v = 0; bool caught = false, second = false;
+          try {
+               p.parse({ Case({
+                    { Word(w), Expected({'=', Int(v)}) },
+                    { Word(w), '+', Int(v), Act([&](const TLexItem&){ second = true; }) }
+               })});
+          } catch(...) { caught = true; }
+          if (!caught || second)
+          { printf("Error test_cont:5 Expected cut in Case\n"); ++errors; }
+     }
+     // 6. Opt совпал, но хвост отказал: откат пробует путь без Opt; здесь оба пути падают
+     {
+          TParser p; p.assign("x = 5 !"); p.end_of_init();
+          std::string a = "init"; int v = -1;
+          if (p.parse({ Word(a), Opt({ '=', Int(v) }), ';' }) || v != -1 || a != "init")
+          { printf("Error test_cont:6 Opt no premature assign\n"); ++errors; }
+     }
+     // 7. Откат через Opt: '=' потребляется хвостом, а не Opt
+     {
+          TParser p; p.assign("x = 5"); p.end_of_init();
+          std::string a; int v = 0;
+          if (!p.parse({ Word(a), Opt({ '=' }), '=', Int(v) }) || v != 5)
+          { printf("Error test_cont:7 Opt backtrack\n"); ++errors; }
+     }
+     // 8. Вложенный Case + хвост
+     {
+          TParser p; p.assign("k1 v2 end"); p.end_of_init();
+          std::string b;
+          if (!p.parse({ Case({
+                    { ThisWord("k1"), Case({ { ThisWord("v1") }, { ThisWord("v2") } }), Word(b) },
+                    { ThisWord("k2") } }) })
+              || b != "end")
+          { printf("Error test_cont:8 nested Case\n"); ++errors; }
+     }
+
+     if (!errors)
+          printf("test_construct_continuation passed\n");
 }
 void test_new_functions()
 {
@@ -2044,6 +2156,7 @@ int main_string_test()
      test_read_s();
      test_tstr();
      test_expected_error();
+     test_construct_continuation();
 
      test_any_opt_end();
      test_new_functions();
